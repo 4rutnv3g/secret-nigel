@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <title>Secret Nigel roles</title>
-<meta name="claude:search" content="A phone page that secretly deals roles for Secret Nigel, a five-player hidden-role party game. Pass one phone round, or open a shared link with the names already filled in on five phones; tap your name and hold a playing card to see your role. Dark red card-table look. Also called a role dealer or role assigner.">
+<meta name="claude:search" content="A phone page that secretly deals roles for Secret Nigel, a hidden-role party game for 5 to 10 players. Pass one phone round, or open a shared link with the names already filled in on several phones; tap your name and hold a playing card to see your role. Dark red card-table look. Also called a role dealer or role assigner.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Figtree:wght@400;600&display=swap">
 <style>
@@ -32,7 +32,7 @@ textarea,input{display:block;width:100%;font:17px/1.4 Figtree,system-ui,sans-ser
 </style>
 <form id="setup">
 <p>Enter the names once. Then pass this phone round, or copy a link that opens the same game on everyone’s phone.</p>
-<label for="names">Five names, separated by commas</label>
+<label for="names">5 to 10 names, separated by commas</label>
 <textarea id="names" rows="2" autocomplete="off" placeholder="Name, name, name, name, name"></textarea>
 <label for="game">Game number</label>
 <input id="game" type="number" inputmode="numeric" min="1" step="1" value="1">
@@ -77,10 +77,14 @@ const norm=s=>s.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
 const parse=t=>t.split(/[,;\n]+/).map(s=>s.trim().replace(/\s+/g,' ')).filter(Boolean);
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);
  h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^h>>>16)>>>0}
+/* Fascists by player count, not counting Nigel. Everyone else is a liberal. */
+const FASCISTS={5:1,6:1,7:2,8:2,9:3,10:3};
 /* Same names (any order) + same number = same deal on every phone. */
 function deal(names,game){const s=[...names].sort((a,b)=>norm(a)<norm(b)?-1:1),k=s.map(norm).join('|')+'#'+game,
- h=hash('roles:'+k),n=h%5;let f=Math.floor(h/5)%4;if(f>=n)f++;
- const c=hash('check:'+k);return{names:s,nigel:s[n],fascist:s[f],check:WORDS[c%16]+' '+(10+Math.floor(c/16)%90)}}
+ h=hash('roles:'+k),pool=[...s],fascists=[];let x=h;
+ const pick=()=>{const l=pool.length,i=x%l;x=Math.floor(x/l);return pool.splice(i,1)[0]},nigel=pick();
+ while(fascists.length<FASCISTS[s.length])fascists.push(pick());
+ const c=hash('check:'+k);return{names:s,nigel,fascists,check:WORDS[c%16]+' '+(10+Math.floor(c/16)%90)}}
 let st={names:'',game:1,me:'',view:'setup',seen:[],link:''},d=null,armed=false;
 function arm(on){armed=on;const g=Number(st.game),n=g+1;$('cancel').hidden=!on;
  $('nextinfo').textContent=on?'This replaces everyone’s game '+g+' role. Only do it if the round is over.':'This deals everyone a new role. Sharing one phone: do it once. Using several: do it on every phone.';
@@ -98,7 +102,8 @@ function fromUrl(search,hash){const m=/^#([gx])([1-9]\d*)--(.+)$/.exec(hash);
 const linkNow=()=>(self!==top||!location.protocol.startsWith('http')?HOME:location.origin+location.pathname)+'#'+tagFor(d.names,st.game);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
 function hide(){const c=$('card');c.classList.remove('up');c.textContent='Hold to see your role'}
-function reveal(){const c=$('card'),me=st.me,r=me===d.nigel?['Nigel','The fascist is '+d.fascist+'.']:me===d.fascist?['Fascist','Nigel is '+d.nigel+'.']:['Liberal','You know nobody’s role.'];
+/* Nigel only knows the fascist with 5 or 6 players. Fascists always know Nigel and each other. */
+function reveal(){const c=$('card'),me=st.me,o=d.fascists.filter(n=>n!==me),r=me===d.nigel?['Nigel',d.names.length<7?'The fascist is '+d.fascists[0]+'.':'You don’t know who the fascists are.']:d.fascists.includes(me)?['Fascist','Nigel is '+d.nigel+'.'+(o.length?' The other fascist'+(o.length>1?'s are ':' is ')+o.join(' and ')+'.':'')]:['Liberal','You know nobody’s role.'];
  const b=document.createElement('b'),s=document.createElement('span');b.textContent=r[0];s.textContent=r[1];c.replaceChildren(b,s);c.classList.add('up');if(!st.seen.includes(me)){st.seen.push(me);save()}}
 function show(v){st.view=v;for(const i of['setup','who','deal'])$(i).hidden=i!==v;$('top').hidden=$('foot').hidden=v==='setup';hide();
  if(v!=='setup'){$('num').textContent=st.game;$('check').textContent=d.check;arm(false);$('link').hidden=true;$('copy').textContent='Copy link for this game'}
@@ -107,8 +112,8 @@ function show(v){st.view=v;for(const i of['setup','who','deal'])$(i).hidden=i!==
  if(v==='deal')$('tag').textContent=st.me+', this is your card';
  save();scrollTo(0,0)}
 function start(){const names=parse(st.names),g=Number(st.game);let e='';
- if(names.length!==5)e='Enter exactly five names. You have '+names.length+'.';
- else if(new Set(names.map(norm)).size!==5)e='Two names are the same. Make each one different.';
+ if(!FASCISTS[names.length])e='Enter 5 to 10 names. You have '+names.length+'.';
+ else if(new Set(names.map(norm)).size!==names.length)e='Two names are the same. Make each one different.';
  else if(!Number.isInteger(g)||g<1)e='The game number must be a whole number, 1 or more.';
  $('err').textContent=e;if(e)return false;st.game=g;d=deal(names,g);const k=d.names.join('|')+'#'+g;if(st.key!==k){st.key=k;st.seen=[];st.me=''}return true}
 $('names').oninput=()=>{st.names=$('names').value;save()};
